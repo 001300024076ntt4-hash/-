@@ -1,0 +1,668 @@
+
+
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <title>FLIP — 重力反転パズル</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", "Noto Sans JP", sans-serif;
+      background: #090d18;
+      color: #eef4ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(ellipse at 50% 0%, #172443 0, transparent 56%),
+        #090d18;
+    }
+    .game { width: min(100%, 1000px); }
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 16px;
+      margin: 0 4px 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .mark {
+      width: 42px; height: 42px; display: grid; place-items: center;
+      border: 1px solid #54e6d2; border-radius: 12px;
+      color: #54e6d2; font-size: 24px; font-weight: 800;
+      box-shadow: 0 0 24px #54e6d22b;
+    }
+    h1 { margin: 0; font-size: 20px; letter-spacing: .16em; }
+    .subtitle { margin-top: 3px; color: #8593b2; font-size: 12px; }
+    .level-label {
+      color: #a7b5d3; font-size: 12px; letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .stage {
+      position: relative; overflow: hidden; border: 1px solid #263553;
+      border-radius: 16px; background: #0c1323;
+      box-shadow: 0 24px 80px #0008, 0 0 0 5px #111a2b;
+    }
+    canvas { display: block; width: 100%; height: auto; }
+    .overlay {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      padding: 20px; background: #080d18bb; backdrop-filter: blur(5px);
+    }
+    .overlay[hidden] { display: none; }
+    .card {
+      width: min(420px, 100%); padding: 30px 28px; text-align: center;
+      border: 1px solid #314363; border-radius: 18px;
+      background: linear-gradient(145deg, #17223a, #101727);
+      box-shadow: 0 18px 60px #0008;
+    }
+    .eyebrow { color: #54e6d2; font-size: 11px; font-weight: 700; letter-spacing: .2em; }
+    .card h2 { margin: 10px 0 8px; font-size: clamp(24px, 5vw, 34px); }
+    .card p { margin: 0 0 22px; color: #a7b5d3; font-size: 14px; line-height: 1.8; }
+    button {
+      color: #efffff; font: inherit; cursor: pointer;
+      border: 1px solid #356c78; border-radius: 10px;
+      background: #173a45; transition: background .15s, transform .15s, border-color .15s;
+    }
+    button:hover { background: #20515c; border-color: #54e6d2; }
+    button:active { transform: translateY(1px); }
+    .primary { padding: 12px 24px; background: #1b7c78; border-color: #54e6d2; font-weight: 700; }
+    .controls {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin: 14px 4px 0; color: #8e9bb8; font-size: 12px;
+    }
+    .keys { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+    kbd {
+      display: inline-block; min-width: 22px; padding: 3px 6px;
+      margin-right: 4px; text-align: center; color: #dce7ff;
+      border: 1px solid #34425e; border-bottom-width: 2px; border-radius: 5px;
+      background: #151e30; font: 11px ui-monospace, monospace;
+    }
+    .action-buttons { display: flex; gap: 8px; }
+    .action-buttons button { padding: 9px 13px; font-size: 12px; }
+    .flip { color: #54e6d2; }
+    .sound { color: #ffd76a; }
+    @media (max-width: 620px) {
+      body { padding: 14px; }
+      header { align-items: center; }
+      .controls { align-items: stretch; flex-direction: column; }
+      .action-buttons button { flex: 1; }
+      .keys { line-height: 2; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <header>
+      <div class="brand">
+        <div class="mark">↕</div>
+        <div>
+          <h1>FLIP</h1>
+          <div class="subtitle">重力を反転させて、出口を目指そう。</div>
+        </div>
+      </div>
+      <div class="level-label" id="levelLabel">STAGE 01 / 09</div>
+    </header>
+    <div class="stage">
+      <canvas id="game" width="960" height="540" aria-label="重力反転パズルゲーム"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="card">
+          <div class="eyebrow">GRAVITY PUZZLE</div>
+          <h2 id="overlayTitle">重力をひっくり返せ。</h2>
+          <p id="overlayText">重力反転を使って足場を渡り、鍵を集めて出口へ。<br>全9ステージをクリアしよう。</p>
+          <button class="primary" id="startButton">ゲームスタート</button>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="keys">
+        <span><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> 移動</span>
+        <span><kbd>Space</kbd> ジャンプ</span>
+        <span><kbd>X</kbd> 重力反転</span>
+        <span><kbd>R</kbd> やり直し</span>
+      </div>
+      <div class="action-buttons">
+        <button class="sound" id="soundButton" aria-label="サウンドを切り替える">♪ ON</button>
+        <button id="restartButton">↻ ステージをやり直す</button>
+        <button class="flip" id="flipButton">↕ 重力反転</button>
+      </div>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const overlay = document.getElementById("overlay");
+      const overlayTitle = document.getElementById("overlayTitle");
+      const overlayText = document.getElementById("overlayText");
+      const startButton = document.getElementById("startButton");
+      const levelLabel = document.getElementById("levelLabel");
+      const W = canvas.width;
+      const H = canvas.height;
+
+      let audioContext;
+      let soundEnabled = true;
+      let musicTimer = null;
+      let musicStep = 0;
+
+      function initAudio() {
+        if (!audioContext) {
+          audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioContext.state === "suspended") audioContext.resume();
+      }
+
+      function tone(frequency, duration, options = {}) {
+        if (!soundEnabled) return;
+        initAudio();
+        const now = audioContext.currentTime + (options.delay || 0);
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = options.type || "sine";
+        oscillator.frequency.setValueAtTime(frequency, now);
+        if (options.slide) {
+          oscillator.frequency.exponentialRampToValueAtTime(options.slide, now + duration);
+        }
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(options.volume || 0.045, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start(now);
+        oscillator.stop(now + duration + 0.02);
+      }
+
+      function playFlip() {
+        tone(330, 0.09, { type: "triangle", slide: 660, volume: 0.038 });
+        tone(660, 0.08, { type: "sine", slide: 440, delay: 0.07, volume: 0.025 });
+      }
+
+      function playJump() {
+        tone(280, 0.11, { type: "square", slide: 520, volume: 0.018 });
+      }
+
+      function playKey() {
+        [523, 659, 784, 1047].forEach((note, index) =>
+          tone(note, 0.16, { type: "triangle", delay: index * 0.075, volume: 0.035 })
+        );
+      }
+
+      function playHit() {
+        tone(180, 0.16, { type: "sawtooth", slide: 70, volume: 0.055 });
+        tone(120, 0.12, { type: "square", slide: 55, delay: 0.08, volume: 0.025 });
+      }
+
+      function playStage() {
+        [392, 523, 659, 784].forEach((note, index) =>
+          tone(note, 0.18, { type: "triangle", delay: index * 0.09, volume: 0.04 })
+        );
+      }
+
+      function playStart() {
+        [262, 330, 392, 523].forEach((note, index) =>
+          tone(note, 0.14, { type: "triangle", delay: index * 0.07, volume: 0.028 })
+        );
+      }
+
+      function startMusic() {
+        if (musicTimer || !soundEnabled) return;
+        initAudio();
+        const melody = [523, 659, 784, 659, 587, 698, 880, 698,
+          523, 659, 784, 988, 880, 784, 659, 587];
+        const bass = [131, 131, 175, 175, 147, 147, 196, 196];
+        musicTimer = window.setInterval(() => {
+          if (!soundEnabled) return;
+          const index = musicStep % melody.length;
+          tone(melody[index], 0.14, { type: "triangle", volume: 0.018 });
+          if (index % 2 === 0) {
+            tone(melody[index] / 2, 0.09, { type: "sine", volume: 0.012 });
+          }
+          if (index % 4 === 0) {
+            tone(bass[(index / 4) % bass.length], 0.24, { type: "triangle", volume: 0.012 });
+          }
+          musicStep++;
+        }, 180);
+      }
+
+      function stopMusic() {
+        if (musicTimer) {
+          clearInterval(musicTimer);
+          musicTimer = null;
+        }
+      }
+
+      const stages = [
+        {
+          name: "はじまりの階段",
+          start: { x: 62, y: 450 },
+          key: { x: 438, y: 302 },
+          exit: { x: 860, y: 444 },
+          solids: [
+            { x: 0, y: 0, w: 24, h: H }, { x: W - 24, y: 0, w: 24, h: H },
+            { x: 24, y: 20, w: W - 48, h: 20 }, { x: 24, y: 500, w: W - 48, h: 40 },
+            { x: 168, y: 420, w: 132, h: 16 }, { x: 352, y: 340, w: 156, h: 16 },
+            { x: 588, y: 402, w: 132, h: 16 }, { x: 770, y: 316, w: 100, h: 16 }
+          ],
+          spikes: [
+            { x: 278, y: 482, w: 92, h: 18 }, { x: 510, y: 482, w: 100, h: 18 },
+            { x: 694, y: 482, w: 94, h: 18 }, { x: 306, y: 40, w: 86, h: 16 }
+          ]
+        },
+        {
+          name: "天井へのぼれ",
+          start: { x: 62, y: 450 },
+          key: { x: 776, y: 62 },
+          exit: { x: 860, y: 444 },
+          solids: [
+            { x: 0, y: 0, w: 24, h: H }, { x: W - 24, y: 0, w: 24, h: H },
+            { x: 24, y: 20, w: W - 48, h: 20 }, { x: 24, y: 500, w: W - 48, h: 40 },
+            { x: 160, y: 394, w: 130, h: 16 }, { x: 338, y: 310, w: 142, h: 16 },
+            { x: 544, y: 388, w: 140, h: 16 }, { x: 710, y: 130, w: 128, h: 16 },
+            { x: 760, y: 78, w: 100, h: 16 }
+          ],
+          spikes: [
+            { x: 260, y: 482, w: 116, h: 18 }, { x: 450, y: 482, w: 138, h: 18 },
+            { x: 650, y: 482, w: 120, h: 18 }, { x: 512, y: 40, w: 116, h: 16 }
+          ]
+        },
+        {
+          name: "ジグザグゲート",
+          start: { x: 62, y: 450 },
+          key: { x: 474, y: 72 },
+          exit: { x: 858, y: 270 },
+          solids: [
+            { x: 0, y: 0, w: 24, h: H }, { x: W - 24, y: 0, w: 24, h: H },
+            { x: 24, y: 20, w: W - 48, h: 20 }, { x: 24, y: 500, w: W - 48, h: 40 },
+            { x: 166, y: 408, w: 122, h: 16 }, { x: 340, y: 320, w: 152, h: 16 },
+            { x: 540, y: 230, w: 132, h: 16 }, { x: 730, y: 320, w: 134, h: 16 },
+            { x: 398, y: 104, w: 160, h: 16 }
+          ],
+          spikes: [
+            { x: 260, y: 482, w: 104, h: 18 }, { x: 438, y: 482, w: 138, h: 18 },
+            { x: 624, y: 482, w: 122, h: 18 }, { x: 300, y: 40, w: 92, h: 16 },
+            { x: 650, y: 40, w: 112, h: 16 }
+          ]
+        },
+        {
+          name: "うきうきタワー",
+          start: { x: 62, y: 450 },
+          key: { x: 474, y: 78 },
+          exit: { x: 860, y: 444 },
+          solids: [
+            { x: 0, y: 0, w: 24, h: H }, { x: W - 24, y: 0, w: 24, h: H },
+            { x: 24, y: 20, w: W - 48, h: 20 }, { x: 24, y: 500, w: W - 48, h: 40 },
+            { x: 140, y: 420, w: 100, h: 16 }, { x: 280, y: 340, w: 100, h: 16 },
+            { x: 420, y: 260, w: 100, h: 16 }, { x: 560, y: 180, w: 100, h: 16 },
+            { x: 700, y: 100, w: 120, h: 16 }, { x: 760, y: 420, w: 120, h: 16 }
+          ],
+          spikes: [
+            { x: 240, y: 482, w: 170, h: 18 }, { x: 450, y: 482, w: 170, h: 18 },
+            { x: 660, y: 482, w: 110, h: 18 }, { x: 240, y: 40, w: 140, h: 16 },
+            { x: 660, y: 40, w: 140, h: 16 }
+          ]
+        },
+        {
+          name: "左右シャッフル",
+          start: { x: 62, y: 450 },
+          key: { x: 858, y: 72 },
+          exit: { x: 62, y: 444 },
+          solids: [
+            { x: 0, y: 0, w: 24, h: H }, { x: W - 24, y: 0, w: 24, h: H },
+            { x: 24, y: 20, w: W - 48, h: 20 }, { x: 24, y: 500, w: W - 48, h: 40 },
+            { x: 120, y: 390, w: 150, h: 16 }, { x: 340, y: 300, w: 150, h: 16 },
+            { x: 560, y: 210, w: 150, h: 16 }, { x: 780, y: 120, w: 100, h: 16 },
+            { x: 120, y: 120, w: 130, h: 16 }
+          ],
+          spikes: [
+            { x: 270, y: 482, w: 170, h: 18 }, { x: 470, y: 482, w: 170, h: 18 },
+            { x: 680, y: 482, w: 130, h: 18 }, { x: 300, y: 40, w: 120, h: 16 },
+            { x: 540, y: 40, w: 160, h: 16 }
+          ]
+        },
+        {
+          name: "ぷかぷか迷路",
+          start: { x: 62, y: 450 },
+          key: { x: 474, y: 230 },
+          exit: { x: 858, y: 444 },
+          solids: [
+            { x: 0, y: 0, w: 24, h: H }, { x: W - 24, y: 0, w: 24, h: H },
+            { x: 24, y: 20, w: W - 48, h: 20 }, { x: 24, y: 500, w: W - 48, h: 40 },
+            { x: 140, y: 420, w: 80, h: 16 }, { x: 220, y: 340, w: 80, h: 16 },
+            { x: 300, y: 260, w: 80, h: 16 }, { x: 380, y: 180, w: 80, h: 16 },
+            { x: 460, y: 260, w: 80, h: 16 }, { x: 540, y: 340, w: 80, h: 16 },
+            { x: 620, y: 420, w: 80, h: 16 }, { x: 700, y: 340, w: 80, h: 16 }
+          ],
+          spikes: [
+            { x: 220, y: 482, w: 420, h: 18 }, { x: 800, y: 482, w: 80, h: 18 },
+            { x: 680, y: 40, w: 180, h: 16 }
+          ]
+        },
+        {
+          name: "チビ足場ラッシュ",
+          start: { x: 62, y: 450 },
+          key: { x: 782, y: 62 },
+          exit: { x: 858, y: 444 },
+          solids: [
+            { x: 0, y: 0, w: 24, h: H }, { x: W - 24, y: 0, w: 24, h: H },
+            { x: 24, y: 20, w: W - 48, h: 20 }, { x: 24, y: 500, w: W - 48, h: 40 },
+            { x: 130, y: 420, w: 64, h: 16 }, { x: 250, y: 360, w: 64, h: 16 },
+            { x: 370, y: 300, w: 64, h: 16 }, { x: 490, y: 240, w: 64, h: 16 },
+            { x: 610, y: 180, w: 64, h: 16 }, { x: 730, y: 120, w: 64, h: 16 },
+            { x: 770, y: 420, w: 110, h: 16 }
+          ],
+          spikes: [
+            { x: 194, y: 482, w: 100, h: 18 }, { x: 314, y: 482, w: 100, h: 18 },
+            { x: 434, y: 482, w: 100, h: 18 }, { x: 554, y: 482, w: 100, h: 18 },
+            { x: 674, y: 482, w: 100, h: 18 }, { x: 360, y: 40, w: 190, h: 16 }
+          ]
+        },
+        {
+          name: "上下スイッチ",
+          start: { x: 62, y: 450 },
+          key: { x: 474, y: 72 },
+          exit: { x: 858, y: 444 },
+          solids: [
+            { x: 0, y: 0, w: 24, h: H }, { x: W - 24, y: 0, w: 24, h: H },
+            { x: 24, y: 20, w: W - 48, h: 20 }, { x: 24, y: 500, w: W - 48, h: 40 },
+            { x: 150, y: 410, w: 160, h: 16 }, { x: 150, y: 110, w: 160, h: 16 },
+            { x: 360, y: 260, w: 160, h: 16 }, { x: 570, y: 410, w: 160, h: 16 },
+            { x: 570, y: 110, w: 160, h: 16 }, { x: 770, y: 260, w: 110, h: 16 }
+          ],
+          spikes: [
+            { x: 310, y: 482, w: 160, h: 18 }, { x: 470, y: 482, w: 160, h: 18 },
+            { x: 630, y: 482, w: 140, h: 18 }, { x: 310, y: 40, w: 160, h: 16 },
+            { x: 470, y: 40, w: 160, h: 16 }
+          ]
+        },
+        {
+          name: "ファイナルフリップ",
+          start: { x: 62, y: 450 },
+          key: { x: 474, y: 72 },
+          exit: { x: 858, y: 444 },
+          solids: [
+            { x: 0, y: 0, w: 24, h: H }, { x: W - 24, y: 0, w: 24, h: H },
+            { x: 24, y: 20, w: W - 48, h: 20 }, { x: 24, y: 500, w: W - 48, h: 40 },
+            { x: 140, y: 410, w: 110, h: 16 }, { x: 290, y: 330, w: 110, h: 16 },
+            { x: 440, y: 250, w: 110, h: 16 }, { x: 590, y: 330, w: 110, h: 16 },
+            { x: 740, y: 250, w: 120, h: 16 }, { x: 390, y: 110, w: 180, h: 16 }
+          ],
+          spikes: [
+            { x: 250, y: 482, w: 90, h: 18 }, { x: 370, y: 482, w: 90, h: 18 },
+            { x: 490, y: 482, w: 90, h: 18 }, { x: 610, y: 482, w: 90, h: 18 },
+            { x: 730, y: 482, w: 90, h: 18 }, { x: 150, y: 40, w: 120, h: 16 },
+            { x: 650, y: 40, w: 120, h: 16 }
+          ]
+        }
+      ];
+
+      let stageIndex = 0;
+      let stage;
+      let player;
+      let gravity = 1;
+      let hasKey = false;
+      let playing = false;
+      let complete = false;
+      let lastTime = 0;
+      let animationFrame;
+      const keys = new Set();
+      const playerSize = { w: 26, h: 34 };
+
+      function loadStage() {
+        stage = stages[stageIndex];
+        player = { x: stage.start.x, y: stage.start.y, vx: 0, vy: 0, grounded: false };
+        gravity = 1;
+        hasKey = false;
+        complete = false;
+        levelLabel.textContent = `STAGE ${String(stageIndex + 1).padStart(2, "0")} / ${String(stages.length).padStart(2, "0")} · ${stage.name}`;
+      }
+
+      function overlaps(a, b) {
+        return a.x < b.x + b.w && a.x + a.w > b.x &&
+          a.y < b.y + b.h && a.y + a.h > b.y;
+      }
+
+      function flipGravity() {
+        if (!playing || complete) return;
+        gravity *= -1;
+        player.vy = 0;
+        player.grounded = false;
+        playFlip();
+      }
+
+      function restart() {
+        loadStage();
+        playing = true;
+        overlay.hidden = true;
+      }
+
+      function showOverlay(title, text, button) {
+        playing = false;
+        overlayTitle.textContent = title;
+        overlayText.innerHTML = text;
+        startButton.textContent = button;
+        overlay.hidden = false;
+      }
+
+      function die() {
+        playHit();
+        loadStage();
+      }
+
+      function update(dt) {
+        if (!playing) return;
+        const step = Math.min(dt / 16.67, 2);
+        const left = keys.has("ArrowLeft") || keys.has("a");
+        const right = keys.has("ArrowRight") || keys.has("d");
+        const speed = 3.4;
+        player.vx = (right ? speed : 0) - (left ? speed : 0);
+
+        player.x += player.vx * step;
+        for (const solid of stage.solids) {
+          if (overlaps({ ...player, w: playerSize.w, h: playerSize.h }, solid)) {
+            if (player.vx > 0) player.x = solid.x - playerSize.w;
+            else if (player.vx < 0) player.x = solid.x + solid.w;
+          }
+        }
+
+        player.vy = Math.max(-8, Math.min(8, player.vy + gravity * 0.48 * step));
+        player.y += player.vy * step;
+        player.grounded = false;
+        for (const solid of stage.solids) {
+          if (overlaps({ ...player, w: playerSize.w, h: playerSize.h }, solid)) {
+            if (gravity > 0 && player.vy > 0) {
+              player.y = solid.y - playerSize.h;
+              player.grounded = true;
+            } else if (gravity < 0 && player.vy < 0) {
+              player.y = solid.y + solid.h;
+              player.grounded = true;
+            } else if (player.vy > 0) {
+              player.y = solid.y - playerSize.h;
+            } else if (player.vy < 0) {
+              player.y = solid.y + solid.h;
+            }
+            player.vy = 0;
+          }
+        }
+
+        const box = { ...player, ...playerSize };
+        if (stage.spikes.some(spike => overlaps(box, spike))) {
+          die();
+          return;
+        }
+        const keyBox = { x: stage.key.x, y: stage.key.y, w: 18, h: 20 };
+        if (!hasKey && overlaps(box, keyBox)) {
+          hasKey = true;
+          playKey();
+        }
+        const exitBox = { x: stage.exit.x, y: stage.exit.y, w: 42, h: 56 };
+        if (hasKey && overlaps(box, exitBox)) advanceStage();
+      }
+
+      function advanceStage() {
+        if (stageIndex < stages.length - 1) {
+          playStage();
+          stageIndex++;
+          loadStage();
+        } else {
+          playStage();
+          [784, 988, 1047].forEach((note, index) =>
+            tone(note, 0.22, { type: "triangle", delay: 0.45 + index * 0.12, volume: 0.04 })
+          );
+          complete = true;
+          showOverlay("すべての重力を制覇！", `全${stages.length}ステージクリア！<br>重力を操るマスターだ。`, "もう一度プレイ");
+          stageIndex = 0;
+          loadStage();
+        }
+      }
+
+      function drawBackground() {
+        const gradient = ctx.createLinearGradient(0, 0, 0, H);
+        gradient.addColorStop(0, "#111b31");
+        gradient.addColorStop(1, "#0b1220");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, W, H);
+        ctx.strokeStyle = "#b8d2ff0a";
+        ctx.lineWidth = 1;
+        for (let x = 24; x < W; x += 40) {
+          ctx.beginPath(); ctx.moveTo(x, 40); ctx.lineTo(x, H); ctx.stroke();
+        }
+        for (let y = 40; y < H; y += 40) {
+          ctx.beginPath(); ctx.moveTo(24, y); ctx.lineTo(W - 24, y); ctx.stroke();
+        }
+        ctx.fillStyle = gravity > 0 ? "#54e6d2" : "#c28bff";
+        ctx.globalAlpha = .12;
+        ctx.fillRect(32, gravity > 0 ? 48 : H - 74, 4, 26);
+        ctx.globalAlpha = 1;
+      }
+
+      function draw() {
+        drawBackground();
+        for (const solid of stage.solids) {
+          ctx.fillStyle = "#273750";
+          ctx.fillRect(solid.x, solid.y, solid.w, solid.h);
+          ctx.fillStyle = "#435d7e";
+          ctx.fillRect(solid.x, solid.y, solid.w, Math.min(3, solid.h));
+          ctx.fillStyle = "#172337";
+          ctx.fillRect(solid.x, solid.y + solid.h - 3, solid.w, 3);
+        }
+
+        for (const spike of stage.spikes) {
+          const count = Math.max(2, Math.floor(spike.w / 18));
+          const width = spike.w / count;
+          ctx.fillStyle = "#ff5473";
+          ctx.shadowColor = "#ff355a";
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          for (let i = 0; i < count; i++) {
+            const x = spike.x + i * width;
+            const points = spike.y < H / 2
+              ? [[x, spike.y], [x + width / 2, spike.y + spike.h], [x + width, spike.y]]
+              : [[x, spike.y + spike.h], [x + width / 2, spike.y], [x + width, spike.y + spike.h]];
+            ctx.moveTo(...points[0]); ctx.lineTo(...points[1]); ctx.lineTo(...points[2]);
+          }
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+
+        if (!hasKey) {
+          ctx.save();
+          ctx.translate(stage.key.x + 9, stage.key.y + 10);
+          ctx.rotate(Math.sin(performance.now() / 400) * .12);
+          ctx.shadowColor = "#ffd76a"; ctx.shadowBlur = 18;
+          ctx.fillStyle = "#ffd76a";
+          ctx.beginPath(); ctx.arc(0, -3, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.fillRect(-2, 2, 4, 12); ctx.fillRect(2, 8, 7, 3);
+          ctx.restore();
+        }
+
+        const door = stage.exit;
+        ctx.fillStyle = hasKey ? "#54e6d2" : "#52627e";
+        ctx.shadowColor = hasKey ? "#54e6d2" : "transparent";
+        ctx.shadowBlur = hasKey ? 20 : 0;
+        ctx.fillRect(door.x, door.y, 42, 56);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#111a2a";
+        ctx.fillRect(door.x + 7, door.y + 7, 28, 42);
+        ctx.fillStyle = hasKey ? "#ffd76a" : "#71809c";
+        ctx.beginPath(); ctx.arc(door.x + 29, door.y + 29, 3, 0, Math.PI * 2); ctx.fill();
+
+        const px = player.x;
+        const py = player.y;
+        ctx.shadowColor = gravity > 0 ? "#54e6d2" : "#c28bff";
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = gravity > 0 ? "#54e6d2" : "#c28bff";
+        ctx.fillRect(px, py, playerSize.w, playerSize.h);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#142033";
+        ctx.fillRect(px + 5, py + (gravity > 0 ? 9 : 18), 4, 4);
+        ctx.fillRect(px + 17, py + (gravity > 0 ? 9 : 18), 4, 4);
+        ctx.fillStyle = "#f4fbff";
+        ctx.fillRect(px + 6, py + (gravity > 0 ? 10 : 19), 2, 2);
+        ctx.fillRect(px + 18, py + (gravity > 0 ? 10 : 19), 2, 2);
+
+        ctx.fillStyle = "#a9b8d3";
+        ctx.font = "12px Segoe UI, sans-serif";
+        ctx.fillText(hasKey ? "KEY ACQUIRED" : "FIND THE KEY", 42, 68);
+        ctx.fillStyle = gravity > 0 ? "#54e6d2" : "#c28bff";
+        ctx.fillText(gravity > 0 ? "GRAVITY ↓" : "GRAVITY ↑", W - 124, 68);
+        if (hasKey) {
+          ctx.fillStyle = "#ffd76a";
+          ctx.fillText("✦", 132, 68);
+        }
+      }
+
+      function frame(time) {
+        const dt = lastTime ? time - lastTime : 16.67;
+        lastTime = time;
+        update(dt);
+        draw();
+        animationFrame = requestAnimationFrame(frame);
+      }
+
+      document.addEventListener("keydown", event => {
+        const key = event.key.toLowerCase();
+        if (["arrowleft", "arrowright", " ", "arrowup"].includes(key)) event.preventDefault();
+        keys.add(key);
+        if (key === "x" && !event.repeat) flipGravity();
+        if (key === "r" && !event.repeat) restart();
+        if ((key === " " || key === "arrowup" || key === "w") && !event.repeat &&
+            playing && player.grounded) {
+          player.vy = -gravity * 8.2;
+          player.grounded = false;
+          playJump();
+        }
+        if (key === "enter" && !playing) startButton.click();
+      });
+      document.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
+      window.addEventListener("blur", () => keys.clear());
+      document.getElementById("flipButton").addEventListener("click", flipGravity);
+      document.getElementById("restartButton").addEventListener("click", restart);
+      startButton.addEventListener("click", () => {
+        if (complete) stageIndex = 0;
+        playStart();
+        restart();
+        startMusic();
+      });
+      document.getElementById("soundButton").addEventListener("click", event => {
+        soundEnabled = !soundEnabled;
+        event.currentTarget.textContent = soundEnabled ? "♪ ON" : "♪ OFF";
+        event.currentTarget.setAttribute("aria-pressed", String(!soundEnabled));
+        if (soundEnabled && playing) startMusic();
+        else if (!soundEnabled) stopMusic();
+      });
+
+      loadStage();
+      draw();
+      animationFrame = requestAnimationFrame(frame);
+      window.addEventListener("pagehide", () => cancelAnimationFrame(animationFrame));
+    })();
+  </script>
+</body>
+</html>
