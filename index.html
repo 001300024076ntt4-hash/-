@@ -188,6 +188,14 @@
         tone(280, 0.11, { type: "square", slide: 520, volume: 0.018 });
       }
 
+      function playStep() {
+        tone(125, 0.045, { type: "triangle", slide: 85, volume: 0.012 });
+      }
+
+      function playLand() {
+        tone(175, 0.12, { type: "triangle", slide: 90, volume: 0.035 });
+      }
+
       function playKey() {
         [523, 659, 784, 1047].forEach((note, index) =>
           tone(note, 0.16, { type: "triangle", delay: index * 0.075, volume: 0.035 })
@@ -411,12 +419,14 @@
       let complete = false;
       let lastTime = 0;
       let animationFrame;
+      let footstepTimer = 0;
       const keys = new Set();
       const playerSize = { w: 26, h: 34 };
 
       function loadStage() {
         stage = stages[stageIndex];
         player = { x: stage.start.x, y: stage.start.y, vx: 0, vy: 0, grounded: false };
+        footstepTimer = 0;
         gravity = 1;
         hasKey = false;
         complete = false;
@@ -463,6 +473,7 @@
         const speed = 3.4;
         player.vx = (right ? speed : 0) - (left ? speed : 0);
 
+        const previousX = player.x;
         player.x += player.vx * step;
         for (const solid of stage.solids) {
           if (overlaps({ ...player, w: playerSize.w, h: playerSize.h }, solid)) {
@@ -472,6 +483,7 @@
         }
 
         player.vy = Math.max(-8, Math.min(8, player.vy + gravity * 0.48 * step));
+        const impactVelocity = player.vy;
         player.y += player.vy * step;
         player.grounded = false;
         for (const solid of stage.solids) {
@@ -489,6 +501,16 @@
             }
             player.vy = 0;
           }
+        }
+        if (player.grounded && Math.abs(impactVelocity) > 4.5) playLand();
+        if (player.grounded && player.x !== previousX) {
+          footstepTimer += dt;
+          if (footstepTimer >= 260) {
+            playStep();
+            footstepTimer = 0;
+          }
+        } else {
+          footstepTimer = 0;
         }
 
         const box = { ...player, ...playerSize };
